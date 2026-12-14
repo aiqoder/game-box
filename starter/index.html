@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>星光节拍</title>
+  <style>
+    body { background:#171329; color:#fff; text-align:center; font:18px sans-serif }
+    main { position:relative; width:90vw; height:58vh; margin:auto; background:#2b2351; border-radius:20px }
+    button { color:#ffc973; background:none; border:0; cursor:pointer; padding:0; font-size:60px; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) }
+    small { color:#b7adce }
+  </style>
+</head>
+<body>
+  <h1>星光节拍</h1>
+  <p id="status">点击星星开始，限时 10 秒</p>
+  <main><button aria-label="星星">★</button></main>
+  <p><small></small></p>
+  <script>
+    const star = document.querySelector('button')
+    const label = document.querySelector('#status')
+    const record = document.querySelector('small')
+    let timer, score, seconds
+    window.pixelport?.onMessage(({ best, version }) => {
+      record.textContent = `最高分 ${best} · Node.js ${version}`
+    })
+    window.pixelport?.send({ type: 'read' })
+    function render() { label.textContent = `${seconds} 秒 · ${score} 分` }
+    star.onclick = () => {
+      if (!timer) {
+        seconds = 10
+        score = 0
+        timer = setInterval(() => {
+          seconds--
+          render()
+          if (!seconds) {
+            clearInterval(timer)
+            timer = null
+            window.pixelport?.send({ type: 'score', value: score })
+            label.textContent = `${score} 分！点击星星再来一局`
+            star.style.left = star.style.top = '50%'
+          }
+        }, 1000)
+      }
+      score++
+      render()
+      star.style.left = 10 + Math.random() * 80 + '%'
+      star.style.top = 12 + Math.random() * 76 + '%'
+    }
+  </script>
+</body>
+</html>

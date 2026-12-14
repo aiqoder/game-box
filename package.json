@@ -1,0 +1,63 @@
+{
+  "name": "game-box",
+  "version": "1.0.0",
+  "productName": "gamebox",
+  "description": "gamebox · 独立游戏盒子",
+  "main": "electron/main.cjs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "art": "node scripts/art.js",
+    "dev": "node scripts/dev.js",
+    "web": "vite",
+    "start": "npm run build && electron .",
+    "build": "vite build",
+    "preview": "vite preview",
+    "pack": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder"
+  },
+  "dependencies": {
+    "yauzl": "^3.4.0"
+  },
+  "devDependencies": {
+    "@lucide/vue": "^1.91.0",
+    "@napi-rs/canvas": "^1.2.1",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0",
+    "pinia": "^4.1.0",
+    "vite": "^8.4.2",
+    "vue": "^3.5.47"
+  },
+  "build": {
+    "appId": "studio.pixelport.box",
+    "icon": "build/icon.png",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "starter/**"
+    ],
+    "mac": {
+      "category": "public.app-category.games",
+      "identity": null,
+      "target": ["dmg", "zip"]
+    },
+    "win": {
+      "target": ["nsis"]
+    },
+    "linux": {
+      "target": ["AppImage"]
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "aiqoder",
+      "repo": "game-box"
+    }
+  },
+  "engines": {
+    "node": "^22.18.0 || >=24.12.0"
+  }
+}
