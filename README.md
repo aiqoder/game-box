@@ -1,6 +1,6 @@
 # gamebox
 
-gamebox 是一个桌面游戏盒子。可以把别人发布的网页游戏装进自己的库里，也支持在「开发者」里用助理从零写游戏。支持搜索、排序，以及从本地目录或 GitHub 公开仓库安装。
+gamebox 是一个桌面游戏盒子。可以把别人发布的网页游戏装进自己的库里，也支持在「开发者」里用助理从零写游戏。支持搜索、排序，以及从本地目录、zip 包或 GitHub 公开仓库安装。
 
 打包后的玩家不需要安装 Node.js、npm 或 Git。
 
@@ -16,16 +16,31 @@ gamebox 是一个桌面游戏盒子。可以把别人发布的网页游戏装进
 
 在游戏详情里可以「导出 zip」。导出的包带一层以 `id` 命名的目录，可再被本地导入或分享给别人。
 
-## 开发者：把一款游戏放进来
+## 开发者：做一款游戏
 
-游戏是一个独立目录，不是改 gamebox 本身。盒子不会替你执行 `npm install` 或构建，放进去的必须是已经能打开的网页文件。
+游戏是一个**独立目录**（根上有 `game.json`），不是改 gamebox 本身。盒子不会替你执行 `npm install` 或构建，放进去的必须是已经能打开的网页文件。
 
 ![开发者页面](docs/screenshots/developer.png)
 
-1. 用桌面版打开「开发者」。左边是游戏预览，右边是基于 Pi 的开发助理。配置模型后，直接描述想要的游戏，助理会在应用的默认目录里新建一款，预览会跟着刷新。要接着改以前的，用左上角的下拉框选一款。新游戏从 `starter/` 的「星光节拍」复制出来（页面把得分发给 Node，后端把最高分写到磁盘）。网页预览不能调用助理，源码仍在 `starter/`。
-2. 改清单和代码。HTML、Canvas、Vue、WebGL 都可以。Vite 项目把 `base` 设为 `'./'`，构建后把 `entry` 指到 `dist/index.html`，并让发布目录带上 `dist/`。只在页面里记分或存设置时，用 `localStorage`，删掉 `node`。存档必须落到网页沙箱外面时，才保留 `node`。
-3. 在 gamebox 里选「添加游戏 → 本地导入」，选这个游戏根目录或导出的 zip，点封面确认能跑。目录导入会跳过 `.git`、`node_modules` 和 `.DS_Store`。Node 依赖要预先打进后端入口，不要把 `node_modules` 放进包。
-4. 把**游戏目录里的文件**推到 GitHub 公开仓库的根目录，或把导出的 zip 发给玩家。不要把 gamebox 仓库或游戏的上层目录当成游戏包。
+### 用开发助理从零写
+
+1. 打开桌面版「开发者」。左边是预览，右边是开发助理。先点右上角齿轮配置供应商、模型和 API Key（密钥只保存在本机）。
+2. 用自然语言描述想做的游戏。助理会在应用默认目录里从 `starter/` 的「星光节拍」复制出一款新游戏，改 `game.json`、页面和封面；保存后左边预览会自动刷新。
+3. 继续用对话改玩法、画面或文案。左上角下拉框可切换已有工程；文件夹按钮可在访达中打开当前目录。
+4. 觉得可以玩了，点「装进游戏库」。之后在「游戏库」里点封面启动。需要分享时，打开详情页「导出 zip」，或把游戏目录推到 GitHub 公开仓库根目录。
+
+网页版只能看布局，不能对话、不能预览正在写的游戏。
+
+### 自己写或适配已有项目
+
+1. 准备一个干净的游戏根目录，写入下面的最小清单，并放好入口 HTML、资源和封面。
+2. HTML / Canvas / Vue / WebGL 都可以。若用 Vite，把 `base` 设为 `'./'`，构建后让 `entry` 指向产物里的 HTML（常见 `dist/index.html`），发布目录要带上构建结果。
+3. 只在页面里记分或存设置时，用 `localStorage`，不要写 `node`。只有存档必须落到网页沙箱外的磁盘时，才加 `"node": "backend.cjs"` 之类的后端入口。
+4. 用「添加游戏 → 本地导入」选这个根目录或 zip；也可以先在「开发者」里用下拉框打开该目录，改完再「装进游戏库」。目录导入会跳过 `.git`、`node_modules` 和 `.DS_Store`。Node 依赖要预先打进后端入口，不要把 `node_modules` 放进包。
+
+让其他 AI 适配现有网页游戏时，把整个 `skills/adapt-pixelport-game/` 交给它。`SKILL.md` 和 `references/contract.md` 就是完整契约。
+
+### 清单与消息桥
 
 最小清单：
 
@@ -35,13 +50,13 @@ gamebox 是一个桌面游戏盒子。可以把别人发布的网页游戏装进
   "name": "星光节拍",
   "version": "1.0.0",
   "genre": "节奏",
-  "description": "点击星星，挑战最高分。",
+  "description": "十秒内抓住尽可能多的星星，最高分由 Node.js 保存。",
   "entry": "index.html",
   "cover": "cover.png"
 }
 ```
 
-需要磁盘存档时再加上 `"node": "backend.cjs"`。`cover` 必填，指向不超过 2 MiB 的 PNG、JPEG 或 WebP。`id` 和 `name` 也必填，安装目录名与 `id` 相同。`entry` 省略时默认为 `index.html`。
+需要磁盘存档时再加上 `"node": "backend.cjs"`。`id`、`name`、`cover` 必填；`cover` 指向不超过 2 MiB 的 PNG、JPEG 或 WebP；安装目录名与 `id` 相同；`entry` 省略时默认为 `index.html`。
 
 声明了 `node` 之后，页面才能用消息桥。先监听，再发送：
 
@@ -56,9 +71,9 @@ process.parentPort.on('message', ({ data }) => {
 })
 ```
 
-存档写到 `process.env.PIXELPORT_SAVE_DIR`。关闭游戏窗口会结束这个 Node 进程。网页在沙箱里，Node 进程使用当前系统用户的权限，每次启动都会请玩家确认。
+存档写到 `process.env.PIXELPORT_SAVE_DIR`。关闭游戏窗口会结束这个 Node 进程。网页在沙箱里；Node 进程使用当前系统用户的权限，每次启动都会请玩家确认。
 
-让其他 AI 适配现有网页游戏时，把整个 `skills/adapt-pixelport-game/` 目录交给它。`SKILL.md` 和 `references/contract.md` 就是完整契约，对方不需要 gamebox 的源码。
+![游戏详情](docs/screenshots/detail.png)
 
 ## 在本机运行
 
