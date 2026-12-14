@@ -4,10 +4,13 @@ import { Play, Trash2 } from '@lucide/vue'
 import { useLibrary, errorText } from '@/stores/library'
 import Modal from '@/components/Modal.vue'
 
-const { game } = defineProps({ game: Object })
+const { game, confirmRemove = false } = defineProps({
+  game: Object,
+  confirmRemove: Boolean,
+})
 const emit = defineEmits(['close'])
 const store = useLibrary()
-const confirming = ref(false)
+const confirming = ref(confirmRemove)
 const error = ref('')
 async function remove() {
   try {
@@ -42,12 +45,12 @@ async function play() {
           </div>
         </div>
         <p class="meta">
-          {{ game.genre }} · {{ game.builtin ? '内置游戏' : game.repo || '本地导入' }}
+          {{ game.genre }} · {{ game.repo || '本地导入' }}
           <template v-if="game.version"> · {{ game.version }}</template>
         </p>
         <p v-if="game.description" class="desc">{{ game.description }}</p>
         <p v-if="game.node" class="hint">需要运行 Node.js 后端：{{ game.node }}</p>
-        <div v-if="!game.builtin" class="foot">
+        <div class="foot">
           <button type="button" class="secondary subtle" @click="confirming = true">
             <Trash2 :size="16" />
             从库中移除

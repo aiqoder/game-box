@@ -1,11 +1,14 @@
 const fs = require('node:fs/promises')
 const { createWriteStream, constants } = require('node:fs')
 const { pipeline } = require('node:stream/promises')
-const { createHash } = require('node:crypto')
 const path = require('node:path')
 const yauzl = require('yauzl')
 
 const MB = 1024 * 1024
+
+function isGameId(id) {
+  return /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(id)
+}
 
 function repository(input) {
   const match = /^(?:https:\/\/github\.com\/)?([a-z0-9-]{1,39})\/([a-z0-9._-]{1,100})\/?$/i.exec(input.trim())
@@ -105,16 +108,17 @@ async function manifest(root) {
     ? data[key].replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').trim().slice(0, length) : ''
   const name = text('name', 60)
   if (!name) throw Error('game.json 缺少游戏名称 name')
+  const id = typeof data?.id === 'string'
+    ? data.id.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, '').trim() : ''
+  if (id && !isGameId(id)) throw Error('game.json 的 id 只能由小写字母、数字和连字符组成')
   const entry = data.entry ?? 'index.html'
   await requireFile(entry, /\.html?$/i)
   if (data.node != null) await requireFile(data.node, /\.[cm]?js$/i)
-  let cover
-  if (data.cover != null) {
-    const image = await requireFile(data.cover, /\.(png|webp|jpe?g)$/i, 2 * MB)
-    const type = path.extname(image).slice(1).toLowerCase().replace(/^jpg$/, 'jpeg')
-    cover = `data:image/${type};base64,${await fs.readFile(image, 'base64')}`
-  }
-  return { name, entry, node: data.node, cover, version: text('version', 32),
+  if (typeof data.cover !== 'string' || !data.cover.trim()) throw Error('game.json 缺少封面 cover')
+  const image = await requireFile(data.cover, /\.(png|webp|jpe?g)$/i, 2 * MB)
+  const type = path.extname(image).slice(1).toLowerCase().replace(/^jpg$/, 'jpeg')
+  const cover = `data:image/${type};base64,${await fs.readFile(image, 'base64')}`
+  return { id, name, entry, node: data.node, cover, version: text('version', 32),
     description: text('description', 300), genre: text('genre', 15) || '独立游戏' }
 }
 
@@ -125,21 +129,24 @@ class Library {
   }
 
   directory(id) {
-    if (!/^[a-f0-9]{64}$/.test(id)) throw Error('无效的游戏编号')
+    if (!isGameId(id)) throw Error('无效的游戏编号')
     return path.join(this.base, id)
   }
 
   async read(id) {
     const dir = this.directory(id)
     const source = JSON.parse(await fs.readFile(path.join(dir, 'source.json'), 'utf8'))
-    return { ...await manifest(path.join(dir, 'files')), ...source, id }
+    const game = await manifest(path.join(dir, 'files'))
+    if (game.id && game.id !== id) throw Error('game.json 的 id 与安装目录不一致')
+    if (!game.id && !/^[a-f0-9]{64}$/.test(id)) throw Error('game.json 缺少 id')
+    return { ...game, ...source, id: game.id || id }
   }
 
   async list() {
     await fs.mkdir(this.base, { recursive: true })
     const result = []
     for (const id of await fs.readdir(this.base)) {
-      if (!/^[a-f0-9]{64}$/.test(id)) continue
+      if (!isGameId(id)) continue
       try {
         result.push(await this.read(id))
       } catch {
@@ -151,15 +158,11 @@ class Library {
 
   async install({ repo, local }) {
     const source = local ? null : repository(repo)
-    const id = createHash('sha256').update(local || source).digest('hex')
-    const dest = this.directory(id)
     await fs.mkdir(this.base, { recursive: true })
     if (local) {
       const relative = path.relative(await fs.realpath(local), await fs.realpath(this.base))
       if (!relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) throw Error('请选择游戏项目目录')
-      await manifest(local)
     }
-    if (await fs.stat(dest).catch(() => null)) throw Error('该来源已安装，请先从游戏库移除旧版')
     const tmp = await fs.mkdtemp(path.join(this.base, '.install-'))
     const files = path.join(tmp, 'files')
     try {
@@ -173,14 +176,17 @@ class Library {
         await fs.unlink(archive)
       }
       const game = await manifest(files)
+      if (!game.id) throw Error('game.json 缺少 id')
+      const dest = this.directory(game.id)
+      if (await fs.stat(dest).catch(() => null)) throw Error(`「${game.id}」已安装，请先从游戏库移除`)
       const meta = { repo: source, installed: Date.now() }
       await fs.writeFile(path.join(tmp, 'source.json'), JSON.stringify(meta))
       await fs.rename(tmp, dest)
-      return { ...game, ...meta, id }
+      return { ...game, ...meta, id: game.id }
     } finally {
       await fs.rm(tmp, { recursive: true, force: true })
     }
   }
 }
 
-module.exports = { Library, repository, resolveFile, extract }
+module.exports = { Library, repository, resolveFile, extract, manifest }

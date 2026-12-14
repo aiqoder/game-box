@@ -1,8 +1,10 @@
 {
+  "id": "starbeat",
   "name": "星光节拍",
   "version": "1.0.0",
   "genre": "节奏",
   "description": "十秒内抓住尽可能多的星星，最高分由 Node.js 保存。",
   "entry": "index.html",
+  "cover": "cover.png",
   "node": "backend.cjs"
 }

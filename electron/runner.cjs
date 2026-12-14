@@ -5,7 +5,6 @@ const { pathToFileURL } = require('node:url')
 const { resolveFile } = require('./library.cjs')
 
 const running = new Map()
-const builtins = new Set(['flight', 'grove', 'drift', 'tide', 'bloom', 'orbit'])
 
 function restrict(win) {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -71,10 +70,10 @@ async function launch(parent, library, id) {
     running.get(id).focus()
     return true
   }
-  const builtin = builtins.has(id)
-  const game = builtin ? null : await library.read(id)
-  const root = builtin ? null : path.join(library.directory(id), 'files')
-  if (game?.node) {
+  const root = path.join(library.directory(id), 'files')
+  const game = await library.read(id)
+  if (game.id !== id) throw Error('game.json 的 id 与安装目录不一致')
+  if (game.node) {
     const { response } = await dialog.showMessageBox(parent, {
       type: 'warning', title: 'Node.js 运行权限',
       message: `允许「${game.name}」运行 Node.js 后端？`,
@@ -89,25 +88,20 @@ async function launch(parent, library, id) {
     return true
   }
   const win = new BrowserWindow({
-    title: game?.name || 'gamebox', width: 1000, height: 680,
+    title: game.name || 'gamebox', width: 1000, height: 680,
     minWidth: 480, minHeight: 360, backgroundColor: '#10121b', autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, sandbox: true,
-      session: builtin ? session.fromPartition('persist:arcade') : gameSession(id, root),
-      preload: game?.node ? path.join(__dirname, 'game-preload.cjs') : undefined,
+      session: gameSession(id, root),
+      preload: game.node ? path.join(__dirname, 'game-preload.cjs') : undefined,
     },
   })
   restrict(win)
   running.set(id, win)
   win.once('closed', () => running.delete(id))
   try {
-    if (builtin) {
-      const base = app.isPackaged ? 'dist' : 'public'
-      await win.loadFile(path.join(__dirname, '..', base, 'arcade/index.html'), { query: { game: id } })
-    } else {
-      if (game.node) await startNode(win, game, root)
-      await win.loadURL(`pixel://game/${game.entry.split('/').map(encodeURIComponent).join('/')}`)
-    }
+    if (game.node) await startNode(win, game, root)
+    await win.loadURL(`pixel://game/${game.entry.split('/').map(encodeURIComponent).join('/')}`)
     return true
   } catch (error) {
     if (!win.isDestroyed()) win.destroy()

@@ -1,6 +1,6 @@
 # gamebox
 
-gamebox 是一个桌面游戏盒子。打开就能玩内置的六款离线小游戏，也可以把别人发布的网页游戏装进自己的库里。支持搜索、收藏、排序，以及从 GitHub 公开仓库或本地目录安装。
+gamebox 是一个桌面游戏盒子。可以把别人发布的网页游戏装进自己的库里，也支持在「开发者」里用助理从零写游戏。支持搜索、排序，以及从本地目录或 GitHub 公开仓库安装。
 
 打包后的玩家不需要安装 Node.js、npm 或 Git。
 
@@ -10,11 +10,9 @@ gamebox 是一个桌面游戏盒子。打开就能玩内置的六款离线小游
 
 ![游戏库](docs/screenshots/library.png)
 
-点开一张封面，会看到游戏介绍。**开始游戏**在画面中间。内置游戏在游戏中按 `P` 或 `Esc` 暂停。
+点开一张封面直接进入游戏。游戏库默认是空的，用「添加游戏」导入。
 
-![游戏详情](docs/screenshots/detail.png)
-
-「添加游戏」可以粘贴 GitHub 地址（`https://github.com/用户名/仓库名` 或 `用户名/仓库名`），也可以选择含有 `game.json` 的本地目录。安装的是独立副本。同一来源要更新时，先从库里移除再安装；移除会保留存档。GitHub 按仓库名识别，本地目录按原始路径识别。当前不支持私有仓库、Git 子模块、Git LFS 或从 Releases 安装。
+「添加游戏」默认从本地选择含有 `game.json` 的目录，也可以粘贴 GitHub 地址（`https://github.com/用户名/仓库名` 或 `用户名/仓库名`）。安装目录名就是清单里的 `id`。同一个 `id` 只能装一份；要更新时先移除再安装，移除会保留存档。当前不支持私有仓库、Git 子模块、Git LFS 或从 Releases 安装。
 
 ## 开发者：把一款游戏放进来
 
@@ -22,24 +20,26 @@ gamebox 是一个桌面游戏盒子。打开就能玩内置的六款离线小游
 
 ![开发者页面](docs/screenshots/developer.png)
 
-1. 用桌面版打开「开发者」，点「导出游戏模板」；也可以直接复制仓库里的 `starter/`。模板是「星光节拍」：页面把得分发给 Node，后端把最高分写到磁盘。网页预览不能导出模板，源码就在 `starter/`。
+1. 用桌面版打开「开发者」。左边是游戏预览，右边是基于 Pi 的开发助理。配置模型后，直接描述想要的游戏，助理会在应用的默认目录里新建一款，预览会跟着刷新。要接着改以前的，用左上角的下拉框选一款。新游戏从 `starter/` 的「星光节拍」复制出来（页面把得分发给 Node，后端把最高分写到磁盘）。网页预览不能调用助理，源码仍在 `starter/`。
 2. 改清单和代码。HTML、Canvas、Vue、WebGL 都可以。Vite 项目把 `base` 设为 `'./'`，构建后把 `entry` 指到 `dist/index.html`，并让发布目录带上 `dist/`。只在页面里记分或存设置时，用 `localStorage`，删掉 `node`。存档必须落到网页沙箱外面时，才保留 `node`。
-3. 在 gamebox 里选「添加游戏 → 本地目录」，选这个游戏根目录，点封面里的「开始游戏」确认能跑。本地导入会跳过 `.git`、`node_modules` 和 `.DS_Store`。Node 依赖要预先打进后端入口，不要把 `node_modules` 放进包。
+3. 在 gamebox 里选「添加游戏 → 本地目录」，选这个游戏根目录，点封面确认能跑。本地导入会跳过 `.git`、`node_modules` 和 `.DS_Store`。Node 依赖要预先打进后端入口，不要把 `node_modules` 放进包。
 4. 把**游戏目录里的文件**推到 GitHub 公开仓库的根目录，把仓库地址发给玩家。不要把 gamebox 仓库或游戏的上层目录当成游戏包。
 
 最小清单：
 
 ```json
 {
+  "id": "starbeat",
   "name": "星光节拍",
   "version": "1.0.0",
   "genre": "节奏",
   "description": "点击星星，挑战最高分。",
-  "entry": "index.html"
+  "entry": "index.html",
+  "cover": "cover.png"
 }
 ```
 
-需要磁盘存档时再加上 `"node": "backend.cjs"`。可选 `cover`，指向不超过 2 MiB 的 PNG、JPEG 或 WebP。`name` 必填，`entry` 省略时默认为 `index.html`。
+需要磁盘存档时再加上 `"node": "backend.cjs"`。`cover` 必填，指向不超过 2 MiB 的 PNG、JPEG 或 WebP。`id` 和 `name` 也必填，安装目录名与 `id` 相同。`entry` 省略时默认为 `index.html`。
 
 声明了 `node` 之后，页面才能用消息桥。先监听，再发送：
 
@@ -56,7 +56,7 @@ process.parentPort.on('message', ({ data }) => {
 
 存档写到 `process.env.PIXELPORT_SAVE_DIR`。关闭游戏窗口会结束这个 Node 进程。网页在沙箱里，Node 进程使用当前系统用户的权限，每次启动都会请玩家确认。
 
-让其他 AI 适配现有网页游戏时，把 `skills/adapt-pixelport-game/SKILL.md` 交给它。字段长度、路径限制和内容安全策略在 `skills/adapt-pixelport-game/references/contract.md`。
+让其他 AI 适配现有网页游戏时，把整个 `skills/adapt-pixelport-game/` 目录交给它。`SKILL.md` 和 `references/contract.md` 就是完整契约，对方不需要 gamebox 的源码。
 
 ## 在本机运行
 
@@ -70,7 +70,7 @@ npm run dev
 第一次会下载 Electron。开发模式同时启动页面和桌面窗口，改界面会热更新；改主进程或预加载脚本后需要重启。
 
 - `npm start`：构建后从本地文件启动桌面版。
-- `npm run web`：只预览界面和内置游戏，不能安装外部游戏，也不能调用 Node。
+- `npm run web`：只预览界面，不能安装或启动游戏，也不能调用 Node。
 - `npm run build`：生成页面到 `dist/`。
 - `npm run pack`：打出当前平台的应用目录到 `release/`。
 - `npm run dist`：打出安装包。正式分发前需要自行签名和公证。

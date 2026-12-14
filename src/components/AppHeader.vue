@@ -31,7 +31,7 @@ defineExpose({ input })
           {{ name }}
         </button>
       </nav>
-      <label v-if="tab !== 2" class="search">
+      <label v-if="tab === 0" class="search">
         <Search :size="17" />
         <input
           ref="input"
