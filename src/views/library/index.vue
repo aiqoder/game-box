@@ -69,7 +69,7 @@ const visible = computed(() => {
   <div v-if="!visible.length" class="empty">
     <Gamepad2 :size="48"/>
     <h3>{{ query ? '没有找到匹配的游戏' : '游戏库还是空的' }}</h3>
-    <p v-if="!query">用右上角「添加游戏」从本地目录或 GitHub 导入。</p>
+    <p v-if="!query">用右上角「添加游戏」从本地目录、zip 或 GitHub 导入。</p>
     <button v-else class="secondary" @click="$emit('home')">返回游戏库</button>
   </div>
   <GameDialog

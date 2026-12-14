@@ -1,8 +1,9 @@
 const fs = require('node:fs/promises')
 const { createWriteStream, constants } = require('node:fs')
-const { pipeline } = require('node:stream/promises')
+const { pipeline, finished } = require('node:stream/promises')
 const path = require('node:path')
 const yauzl = require('yauzl')
+const yazl = require('yazl')
 
 const MB = 1024 * 1024
 
@@ -51,22 +52,77 @@ async function download(repo, file, request) {
   }, createWriteStream(file, { flags: 'wx' }), { signal })
 }
 
-async function extract(file, root) {
-  const zip = await yauzl.openPromise(file, { strictFileNames: true })
-  const check = budget()
-  let prefix
+function zipRootPrefix(names) {
+  const files = names.filter(name => !name.endsWith('/'))
+  if (!files.length) throw Error('压缩包是空的')
+  if (files.some(name => name.includes('\\') || name.startsWith('/') || name.split('/').includes('..'))) {
+    throw Error('不支持的压缩包结构或符号链接')
+  }
+  if (files.some(name => !name.includes('/'))) return ''
+  const tops = files.map(name => name.slice(0, name.indexOf('/')))
+  const top = tops[0]
+  if (!top || tops.some(item => item !== top)) throw Error('不支持的压缩包结构或符号链接')
+  return `${top}/`
+}
+
+function openZip(file) {
+  return new Promise((resolve, reject) => {
+    yauzl.open(file, { lazyEntries: true, strictFileNames: true }, (err, zip) => err ? reject(err) : resolve(zip))
+  })
+}
+
+async function listZipNames(file) {
+  const zip = await openZip(file)
+  const names = []
   try {
-    for await (const entry of zip.eachEntry()) {
-      check(entry.uncompressedSize)
-      const [folder, ...parts] = entry.fileName.split('/')
-      prefix ??= folder
-      if (!folder || folder !== prefix || !parts.length ||
-          (entry.externalFileAttributes >>> 28) === 10) throw Error('不支持的压缩包结构或符号链接')
-      if (entry.fileName.endsWith('/')) continue
-      const target = resolveFile(root, parts.join('/'))
-      await fs.mkdir(path.dirname(target), { recursive: true })
-      await pipeline(await zip.openReadStreamPromise(entry), createWriteStream(target, { flags: 'wx' }))
-    }
+    await new Promise((resolve, reject) => {
+      zip.on('error', reject)
+      zip.on('end', resolve)
+      zip.on('entry', entry => {
+        names.push(entry.fileName)
+        zip.readEntry()
+      })
+      zip.readEntry()
+    })
+  } finally {
+    zip.close()
+  }
+  return names
+}
+
+async function extract(file, root) {
+  const prefix = zipRootPrefix(await listZipNames(file))
+  const zip = await openZip(file)
+  const check = budget()
+  try {
+    await new Promise((resolve, reject) => {
+      zip.on('error', reject)
+      zip.on('end', resolve)
+      zip.on('entry', entry => {
+        Promise.resolve().then(async () => {
+          check(entry.uncompressedSize)
+          if ((entry.externalFileAttributes >>> 28) === 10) throw Error('不支持的压缩包结构或符号链接')
+          if (entry.fileName.endsWith('/')) {
+            zip.readEntry()
+            return
+          }
+          if (prefix && !entry.fileName.startsWith(prefix)) throw Error('不支持的压缩包结构或符号链接')
+          const relative = prefix ? entry.fileName.slice(prefix.length) : entry.fileName
+          if (!relative) {
+            zip.readEntry()
+            return
+          }
+          const target = resolveFile(root, relative)
+          await fs.mkdir(path.dirname(target), { recursive: true })
+          await pipeline(
+            await new Promise((res, rej) => zip.openReadStream(entry, (err, stream) => err ? rej(err) : res(stream))),
+            createWriteStream(target, { flags: 'wx' }),
+          )
+          zip.readEntry()
+        }).catch(reject)
+      })
+      zip.readEntry()
+    })
   } finally {
     zip.close()
   }
@@ -86,6 +142,31 @@ async function copyLocal(from, to, check = budget()) {
       await fs.copyFile(file, target, constants.COPYFILE_EXCL)
     } else throw Error('本地包不能包含符号链接或特殊文件')
   }
+}
+
+async function packZip(root, dest, folder) {
+  if (!folder || folder.includes('/') || folder.includes('\\')) throw Error('无效的导出目录名')
+  const zipfile = new yazl.ZipFile()
+  const check = budget()
+  async function walk(dir, rel = '') {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      if (['.git', 'node_modules', '.DS_Store'].includes(entry.name)) continue
+      const full = path.join(dir, entry.name)
+      const name = rel ? `${rel}/${entry.name}` : entry.name
+      resolveFile(root, name)
+      if (entry.isDirectory()) await walk(full, name)
+      else if (entry.isFile()) {
+        check((await fs.stat(full)).size)
+        zipfile.addFile(full, `${folder}/${name}`)
+      } else throw Error('本地包不能包含符号链接或特殊文件')
+    }
+  }
+  await walk(root)
+  const out = createWriteStream(dest, { flags: 'wx' })
+  zipfile.outputStream.pipe(out)
+  const done = finished(out)
+  zipfile.end()
+  await done
 }
 
 async function manifest(root) {
@@ -159,16 +240,23 @@ class Library {
   async install({ repo, local }) {
     const source = local ? null : repository(repo)
     await fs.mkdir(this.base, { recursive: true })
-    if (local) {
-      const relative = path.relative(await fs.realpath(local), await fs.realpath(this.base))
-      if (!relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) throw Error('请选择游戏项目目录')
-    }
     const tmp = await fs.mkdtemp(path.join(this.base, '.install-'))
     const files = path.join(tmp, 'files')
     try {
       await fs.mkdir(files)
       if (local) {
-        await copyLocal(local, files)
+        const info = await fs.lstat(local)
+        if (info.isSymbolicLink()) throw Error('本地包不能包含符号链接或特殊文件')
+        if (info.isFile()) {
+          if (!/\.zip$/i.test(local)) throw Error('请选择 zip 文件或包含 game.json 的目录')
+          const size = info.size
+          if (size > 100 * MB) throw Error('本地 zip 不能超过 100 MB')
+          await extract(local, files)
+        } else if (info.isDirectory()) {
+          const relative = path.relative(await fs.realpath(local), await fs.realpath(this.base))
+          if (!relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) throw Error('请选择游戏项目目录')
+          await copyLocal(local, files)
+        } else throw Error('请选择 zip 文件或包含 game.json 的目录')
       } else {
         const archive = path.join(tmp, 'repo.zip')
         await download(source, archive, this.request)
@@ -187,6 +275,17 @@ class Library {
       await fs.rm(tmp, { recursive: true, force: true })
     }
   }
+
+  async exportZip(id, dest) {
+    if (!dest || typeof dest !== 'string') throw Error('无效的导出路径')
+    if (!/\.zip$/i.test(dest)) throw Error('导出文件必须是 .zip')
+    const game = await this.read(id)
+    if (game.broken) throw Error('损坏的游戏包无法导出')
+    const root = path.join(this.directory(id), 'files')
+    await fs.rm(dest, { force: true })
+    await packZip(root, dest, game.id)
+    return dest
+  }
 }
 
-module.exports = { Library, repository, resolveFile, extract, manifest }
+module.exports = { Library, repository, resolveFile, extract, packZip, manifest }

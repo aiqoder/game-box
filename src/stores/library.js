@@ -42,9 +42,20 @@ export const useLibrary = defineStore('library', () => {
     delete prefs.value.history[game.id]
     toast(`已移除「${game.name}」`)
   }
+  async function exportZip(game) {
+    try {
+      if (!window.box) {
+        toast('请使用桌面版导出游戏')
+        return
+      }
+      const dest = await window.box.exportZip(game.id)
+      if (dest) toast(`已导出「${game.name}」`)
+      return dest
+    } catch (e) { toast(errorText(e)) }
+  }
   async function refresh() {
     if (!window.box) return
     try { installed.value = await window.box.list() } catch (e) { toast(errorText(e)) }
   }
-  return { installed, all, notice, prefs, launch, remove, refresh, toast }
+  return { installed, all, notice, prefs, launch, remove, exportZip, refresh, toast }
 })

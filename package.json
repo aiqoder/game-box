@@ -1,6 +1,6 @@
 {
   "name": "game-box",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "productName": "gamebox",
   "description": "gamebox · 独立游戏盒子",
   "main": "electron/main.cjs",
@@ -18,7 +18,8 @@
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "^1.10.0",
-    "yauzl": "^3.4.0"
+    "yauzl": "^3.4.0",
+    "yazl": "^3.3.1"
   },
   "devDependencies": {
     "@lucide/vue": "^1.91.0",

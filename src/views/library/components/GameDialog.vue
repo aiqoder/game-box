@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue'
-import { Play, Trash2 } from '@lucide/vue'
+import { Download, Play, Trash2 } from '@lucide/vue'
 import { useLibrary, errorText } from '@/stores/library'
 import Modal from '@/components/Modal.vue'
 
@@ -12,6 +12,7 @@ const emit = defineEmits(['close'])
 const store = useLibrary()
 const confirming = ref(confirmRemove)
 const error = ref('')
+const exporting = ref(false)
 async function remove() {
   try {
     await store.remove(game)
@@ -21,6 +22,14 @@ async function remove() {
 async function play() {
   if (await store.launch(game)) emit('close')
   else error.value = store.notice
+}
+async function exportZip() {
+  exporting.value = true
+  error.value = ''
+  try {
+    await store.exportZip(game)
+  } catch (e) { error.value = errorText(e) }
+  finally { exporting.value = false }
 }
 </script>
 
@@ -51,6 +60,10 @@ async function play() {
         <p v-if="game.description" class="desc">{{ game.description }}</p>
         <p v-if="game.node" class="hint">需要运行 Node.js 后端：{{ game.node }}</p>
         <div class="foot">
+          <button type="button" class="secondary subtle" :disabled="exporting || game.broken" @click="exportZip">
+            <Download :size="16" />
+            {{ exporting ? '正在导出…' : '导出 zip' }}
+          </button>
           <button type="button" class="secondary subtle" @click="confirming = true">
             <Trash2 :size="16" />
             从库中移除
@@ -102,7 +115,7 @@ async function play() {
 .play:hover:not(:disabled) { transform: scale(1.03) }
 .meta { margin: 4px 0 0; font-size: 13px; color: var(--muted); text-align: center }
 .desc { margin: 0; text-align: center; font-size: 14px; line-height: 1.65; color: #cccdd8 }
-.foot { display: flex; justify-content: center; padding-top: 4px }
+.foot { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding-top: 4px }
 .subtle {
   height: 36px;
   font-size: 13px;

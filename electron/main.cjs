@@ -93,8 +93,30 @@ function openLibrary() {
   ipc.handle('box:list', () => library.list())
   ipc.handle('box:github', (_event, repo) => library.install({ repo }))
   ipc.handle('box:local', async () => {
-    const local = await choose('选择包含 game.json 的游戏目录')
+    const { filePaths } = await dialog.showOpenDialog(win, {
+      title: '选择游戏目录或 zip 包',
+      properties: ['openFile', 'openDirectory'],
+      filters: [
+        { name: '游戏包', extensions: ['zip'] },
+        { name: '全部', extensions: ['*'] },
+      ],
+    })
+    const local = filePaths[0]
     return local ? library.install({ local }) : null
+  })
+  ipc.handle('box:export', async (_event, id) => {
+    const game = await library.read(id)
+    if (game.broken) throw Error('损坏的游戏包无法导出')
+    const { filePath, canceled } = await dialog.showSaveDialog(win, {
+      title: '导出游戏包',
+      defaultPath: `${game.id}.zip`,
+      filters: [{ name: 'ZIP', extensions: ['zip'] }],
+    })
+    if (canceled || !filePath) return null
+    const dest = /\.zip$/i.test(filePath) ? filePath : `${filePath}.zip`
+    await library.exportZip(id, dest)
+    shell.showItemInFolder(dest)
+    return dest
   })
   ipc.handle('box:template', async () => {
     const folder = await choose('选择存放模板的父目录')

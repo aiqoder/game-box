@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('box', {
   list: () => ipcRenderer.invoke('box:list'),
   github: repo => ipcRenderer.invoke('box:github', repo),
   local: () => ipcRenderer.invoke('box:local'),
+  exportZip: id => ipcRenderer.invoke('box:export', id),
   remove: id => ipcRenderer.invoke('box:remove', id),
   launch: id => ipcRenderer.invoke('box:launch', id),
   template: () => ipcRenderer.invoke('box:template'),
